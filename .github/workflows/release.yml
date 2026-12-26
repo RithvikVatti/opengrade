@@ -1,0 +1,85 @@
+name: Build & Publish Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0)"
+        required: true
+        default: "v0.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  package-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package OpenGrade-Windows.zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist\OpenGrade-Windows | Out-Null
+          Copy-Item OpenGrade.bat, install_windows.bat, install_resolve_windows.bat, requirements.txt, pyproject.toml, README.md, LICENSE dist\OpenGrade-Windows\
+          Copy-Item -Recurse opengrade dist\OpenGrade-Windows\opengrade
+          Compress-Archive -Path dist\OpenGrade-Windows\* -DestinationPath OpenGrade-Windows.zip -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenGrade-Windows.zip
+          path: OpenGrade-Windows.zip
+
+  package-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile macOS video_helper and OpenGrade.app launcher
+        run: |
+          swiftc -O opengrade/bin/video_helper.swift -o opengrade/bin/video_helper -framework AVFoundation -framework AppKit -framework CoreImage
+          mkdir -p OpenGrade.app/Contents/MacOS
+          cat <<'EOF' > /tmp/opengrade_launcher.c
+          #include <stdlib.h>
+          #include <unistd.h>
+          int main(void) {
+              const char *cmd =
+                  "DIR=\"$(cd \"$(dirname \"$0\")/../../..\" && pwd)\"; "
+                  "mkdir -p \"$HOME/Library/Logs\"; "
+                  "if ! curl -fsS http://127.0.0.1:8765/api/health >/dev/null 2>&1; then "
+                  "  cd \"$DIR\" && PYTHONPATH=\"$DIR\" nohup \"$DIR/.venv/bin/python\" -m opengrade.cli ui >\"$HOME/Library/Logs/OpenGrade.log\" 2>&1 </dev/null & "
+                  "  for i in $(seq 1 40); do curl -fsS http://127.0.0.1:8765/api/health >/dev/null 2>&1 && break; sleep 0.25; done; "
+                  "fi; "
+                  "if [ -x \"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" ]; then "
+                  "  nohup \"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" --app=http://127.0.0.1:8765 --window-size=1440,900 >/dev/null 2>&1 </dev/null & "
+                  "else open http://127.0.0.1:8765; fi";
+              execl("/bin/zsh", "zsh", "-c", cmd, (char *)NULL);
+              return 1;
+          }
+          EOF
+          clang -O2 /tmp/opengrade_launcher.c -o OpenGrade.app/Contents/MacOS/OpenGrade
+          codesign -s - --force --deep OpenGrade.app
+          mkdir -p dist/OpenGrade-macOS
+          cp -R OpenGrade.app opengrade install_resolve_plugin.sh "Install OpenGrade for DaVinci Resolve.command" requirements.txt pyproject.toml README.md LICENSE dist/OpenGrade-macOS/
+          ditto -c -k --sequesterRsrc --keepParent dist/OpenGrade-macOS OpenGrade-macOS.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenGrade-macOS.zip
+          path: OpenGrade-macOS.zip
+
+  publish-release:
+    needs: [package-windows, package-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: OpenGrade ${{ github.event.inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          files: |
+            artifacts/OpenGrade-Windows.zip/OpenGrade-Windows.zip
+            artifacts/OpenGrade-macOS.zip/OpenGrade-macOS.zip
