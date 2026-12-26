@@ -2,6 +2,8 @@
 
 An open-source (MIT), local-first color grading studio, `.cube` / `.dctl` generator, **CapCut Desktop** direct LUT importer, and **DaVinci Resolve Studio** 6-zone PowerGrade tool.
 
+![OpenGrade UI](assets/opengrade-ui.png)
+
 ## Features
 * **6-Zone (1/6th-per-node) Color Engine:** Splits tonal range into 6 smooth overlapping bands (`Z1 Blacks` → `Z6 Speculars`) with **Skin Tone Protection**, **Neutral White Anchor**, and a **6-Channel Color Shifter** (Red, Yellow, Green, Cyan, Blue, Magenta).
 * **Adaptive Film Simulations:** `Obscura (Foggy Teal)`, `Vintage Film (Top Gun)`, `Fuji Classic Chrome`, `Fuji Eterna Cinema`, `Fuji Velvia 50`, `Editorial`, `Nostalgic 90s`, and `Clean Rec.709`.
