@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "opengrade"
+version = "0.1.0"
+description = "Open-source, local-first reference color matching, .cube 3D LUT generator, and DaVinci Resolve Studio bridge."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+dependencies = [
+    "numpy>=1.24",
+    "pillow>=10.0",
+    "fastapi>=0.110",
+    "uvicorn>=0.27",
+    "python-multipart>=0.0.9",
+    "torch>=2.0",
+    "torchvision>=0.18",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.4", "httpx>=0.27"]
+
+[project.scripts]
+opengrade = "opengrade.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["opengrade*"]
+
+[tool.setuptools.package-data]
+opengrade = ["static/*"]

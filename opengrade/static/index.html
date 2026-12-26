@@ -1,0 +1,1382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OPENGRADE — Local AI Colorist</title>
+  <style>
+    :root {
+      --bg: #090a0d;
+      --panel: #101217;
+      --card: #161921;
+      --card-hover: #1c202a;
+      --border: #232734;
+      --text: #eef1f6;
+      --muted: #7c8497;
+      --accent: #38bdf8;
+      --accent-hover: #60cdff;
+      --accent-soft: rgba(56, 189, 248, 0.13);
+      --ok: #34d399;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Top Header */
+    header {
+      height: 42px;
+      padding: 0 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+    }
+    .brand-name {
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+    }
+    .brand-sub {
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+    .model-pill {
+      font-family: var(--mono);
+      font-size: 0.66rem;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(52, 211, 153, 0.12);
+      color: var(--ok);
+      border: 1px solid rgba(52, 211, 153, 0.28);
+    }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .top-select {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.74rem;
+      outline: none;
+      cursor: pointer;
+    }
+    .resolve-pill {
+      font-size: 0.72rem;
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .resolve-pill.ok {
+      color: var(--ok);
+      border-color: rgba(52, 211, 153, 0.35);
+    }
+
+    /* Main Split */
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 276px 1fr;
+      min-height: 0;
+    }
+
+    /* Left Rail */
+    aside {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .nav-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border-bottom: 1px solid var(--border);
+      padding: 0 6px;
+    }
+    .nav-tab {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--muted);
+      padding: 9px 4px 8px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .nav-tab .num {
+      font-family: var(--mono);
+      font-size: 0.62rem;
+      opacity: 0.7;
+    }
+    .nav-tab .lbl {
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+    .nav-tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    .rail-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .tab-pane { display: none; flex-direction: column; gap: 12px; }
+    .tab-pane.active { display: flex; }
+
+    .panel-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+    .box-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .reset-btn {
+      color: var(--accent);
+      cursor: pointer;
+      text-transform: none;
+      letter-spacing: 0;
+      font-weight: 600;
+    }
+
+    .file-drop {
+      background: #101218;
+      border: 1px dashed var(--border);
+      border-radius: 7px;
+      padding: 11px 12px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: border-color 0.15s;
+    }
+    .file-drop:hover { border-color: var(--accent); }
+    .file-title {
+      font-size: 0.8rem;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 175px;
+    }
+    .file-sub { font-size: 0.69rem; color: var(--muted); margin-top: 2px; }
+    .file-cta { font-size: 0.7rem; color: var(--accent); font-weight: 600; }
+
+    .vibe-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .vibe-btn {
+      background: #101218;
+      border: 1px solid var(--border);
+      color: #c8d0df;
+      border-radius: 6px;
+      padding: 8px 9px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.12s;
+    }
+    .vibe-btn:hover { background: var(--card-hover); border-color: #343b4e; }
+    .vibe-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .vibe-note {
+      font-size: 0.71rem;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .slider-row label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      color: #b7bfcf;
+      margin: 0;
+    }
+    .slider-row label span {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 2px;
+      background: #2b3040;
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+      margin: 4px 0;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 2px;
+      border-radius: 999px;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 1.5px solid #090a0d;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+      margin-top: -4px;
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+    }
+    input[type="range"]:hover::-webkit-slider-thumb {
+      transform: scale(1.2);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22);
+    }
+    .btn-resolve {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+    }
+
+    /* Footer */
+    .rail-footer {
+      padding: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: var(--panel);
+    }
+    .lut-name {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 0.76rem;
+      font-family: var(--mono);
+      width: 100%;
+      outline: none;
+    }
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .btn-accent {
+      background: var(--accent);
+      color: #07090d;
+      border: none;
+      border-radius: 6px;
+      padding: 9px 10px;
+      font-size: 0.77rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-accent:hover { background: var(--accent-hover); }
+    .btn-dark {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-dark:hover { background: var(--card-hover); }
+    .status-line {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      color: var(--muted);
+      min-height: 14px;
+    }
+
+    /* Right Monitor */
+    .monitor-col {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      background: #060709;
+    }
+    .meta-strip {
+      height: 34px;
+      padding: 0 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 0.67rem;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+    .view-pills {
+      display: flex;
+      gap: 4px;
+    }
+    .view-pill {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 4px;
+      padding: 3px 8px;
+      font-family: var(--mono);
+      font-size: 0.64rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .view-pill.active {
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .viewport {
+      position: relative;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      overflow: hidden;
+    }
+    .empty-msg {
+      text-align: center;
+      max-width: 360px;
+      color: var(--muted);
+      font-size: 0.85rem;
+      line-height: 1.6;
+    }
+    .empty-msg strong { color: var(--text); }
+
+    .stage {
+      position: relative;
+      display: none;
+      border-radius: 6px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.75);
+      cursor: ew-resize;
+    }
+    .stage img {
+      display: block;
+      max-width: calc(100vw - 340px);
+      max-height: calc(100vh - 172px);
+      width: auto;
+      height: auto;
+      pointer-events: none;
+    }
+    .after-layer { position: absolute; inset: 0; overflow: hidden; }
+    .wipe-line {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1.5px;
+      background: rgba(255, 255, 255, 0.85);
+      pointer-events: none;
+    }
+    .wipe-knob {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: rgba(16, 18, 23, 0.9);
+      border: 1.5px solid var(--accent);
+      color: var(--text);
+      font-size: 0.68rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .hud-tag {
+      position: absolute;
+      top: 10px;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-family: var(--mono);
+      font-size: 0.64rem;
+      font-weight: 700;
+      background: rgba(9, 10, 13, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      pointer-events: none;
+    }
+    .hud-tag.left { left: 10px; color: var(--muted); }
+    .hud-tag.right { right: 10px; color: var(--accent); }
+
+    .scope-box {
+      position: absolute;
+      top: 38px;
+      right: 10px;
+      width: 196px;
+      height: 92px;
+      background: rgba(9, 10, 13, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 6px;
+      padding: 4px;
+      pointer-events: none;
+      backdrop-filter: blur(6px);
+    }
+    .scope-box canvas { width: 100%; height: 100%; display: block; }
+
+    /* Bottom Timeline Filmstrip */
+    .timeline-bar {
+      height: 54px;
+      padding: 0 14px;
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .tl-controls {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .tl-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 5px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 0.72rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .tl-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .tl-tc {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      color: var(--muted);
+      min-width: 118px;
+      font-variant-numeric: tabular-nums;
+    }
+    .tl-strip {
+      position: relative;
+      flex: 1;
+      height: 36px;
+      background: #08090c;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      overflow: hidden;
+      cursor: pointer;
+      display: flex;
+    }
+    .tl-strip img {
+      flex: 1;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0.78;
+      pointer-events: none;
+      border-right: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .tl-playhead {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: var(--accent);
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.8);
+      pointer-events: none;
+      left: 0%;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand-group">
+      <div class="brand-dot"></div>
+      <div class="brand-name">OPENGRADE</div>
+      <div class="brand-sub">Local AI Colorist</div>
+      <div class="model-pill">● MOBILENETV3 LOCAL</div>
+    </div>
+    <div class="header-right">
+      <select id="cameraProfile" class="top-select"></select>
+      <div id="resolvePill" class="resolve-pill">Standalone .cube Mode</div>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside>
+      <div class="nav-tabs">
+        <button class="nav-tab active" data-tab="vibe"><span class="num">01</span><span class="lbl">VIBE</span></button>
+        <button class="nav-tab" data-tab="color"><span class="num">02</span><span class="lbl">COLOR</span></button>
+        <button class="nav-tab" data-tab="film"><span class="num">03</span><span class="lbl">FILM LAB</span></button>
+        <button class="nav-tab" data-tab="ref"><span class="num">04</span><span class="lbl">COPYCAT</span></button>
+      </div>
+
+      <div class="rail-scroll">
+        <!-- 01 VIBE -->
+        <div id="pane-vibe" class="tab-pane active">
+          <div class="panel-box">
+            <div class="box-head"><span>Source Footage</span></div>
+            <label class="file-drop">
+              <div>
+                <div id="srcName" class="file-title">Choose video or image</div>
+                <div class="file-sub">.mov, .mp4, .png, .jpg</div>
+              </div>
+              <span class="file-cta">Browse</span>
+              <input id="srcInput" type="file" accept="image/*,video/*,.mov,.mp4,.m4v,.webm" hidden />
+            </label>
+          </div>
+
+          <div class="panel-box">
+            <div class="box-head"><span>AI Personalized Vibe</span></div>
+            <div id="vibeGrid" class="vibe-grid"></div>
+            <div id="vibeNote" class="vibe-note"></div>
+            <div class="slider-row">
+              <label>Look Intensity <span id="valStrength">0.85</span></label>
+              <input id="strength" type="range" min="0" max="1" step="0.01" value="0.85" />
+            </div>
+            <div class="slider-row">
+              <label>Skin Protection <span id="valSkinProtect">0.65</span></label>
+              <input id="skinProtect" type="range" min="0" max="1" step="0.01" value="0.65" />
+            </div>
+          </div>
+
+          <div class="panel-box">
+            <div class="box-head"><span>AI Engine (Optional Key)</span></div>
+            <select id="aiProvider" class="top-select" style="width:100%;">
+              <option value="local">Local AI (MobileNetV3 + OKLab)</option>
+              <option value="gemini">Google Gemini (API Key)</option>
+              <option value="claude">Anthropic Claude (API Key)</option>
+              <option value="grok">xAI Grok (API Key)</option>
+            </select>
+            <input id="apiKeyInput" class="lut-name" type="password" placeholder="Paste API key (stored in browser)" style="display:none;" />
+          </div>
+        </div>
+
+        <!-- 02 COLOR -->
+        <div id="pane-color" class="tab-pane">
+          <div class="panel-box">
+            <div class="box-head">
+              <span>Primary Balance</span>
+              <span id="resetColor" class="reset-btn">↺ Reset</span>
+            </div>
+            <div class="slider-row">
+              <label>Exposure (EV) <span id="valExposure">0.00</span></label>
+              <input id="exposure" type="range" min="-2" max="2" step="0.05" value="0" />
+            </div>
+            <div class="slider-row">
+              <label>Contrast <span id="valContrast">1.00</span></label>
+              <input id="contrast" type="range" min="0.5" max="1.5" step="0.02" value="1" />
+            </div>
+            <div class="slider-row">
+              <label>Saturation <span id="valSaturation">1.00</span></label>
+              <input id="saturation" type="range" min="0" max="2" step="0.02" value="1" />
+            </div>
+            <div class="slider-row">
+              <label>Warmth <span id="valWarmth">0.00</span></label>
+              <input id="warmth" type="range" min="-1" max="1" step="0.02" value="0" />
+            </div>
+            <div class="slider-row">
+              <label>Tint <span id="valTint">0.00</span></label>
+              <input id="tint" type="range" min="-1" max="1" step="0.02" value="0" />
+            </div>
+          </div>
+
+          <div class="panel-box">
+            <div class="box-head">
+              <span>6-Channel Color Shifter</span>
+              <span id="resetShifter" class="reset-btn">↺ Reset</span>
+            </div>
+            <div class="slider-row">
+              <label>Channel</label>
+              <select id="shifterChannel" class="top-select" style="width:100%;">
+                <option value="red">Red</option>
+                <option value="yellow">Yellow</option>
+                <option value="green">Green</option>
+                <option value="cyan">Cyan</option>
+                <option value="blue">Blue</option>
+                <option value="magenta">Magenta</option>
+              </select>
+            </div>
+            <div class="slider-row">
+              <label>Hue Shift (°) <span id="valShiftHue">0.0</span></label>
+              <input id="shiftHue" type="range" min="-30" max="30" step="1" value="0" />
+            </div>
+            <div class="slider-row">
+              <label>Channel Sat <span id="valShiftSat">1.00</span></label>
+              <input id="shiftSat" type="range" min="0" max="2" step="0.02" value="1" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 03 FILM LAB -->
+        <div id="pane-film" class="tab-pane">
+          <div class="panel-box">
+            <div class="box-head"><span>Film Texture & Roll-Off</span></div>
+            <div class="slider-row">
+              <label>35mm Film Grain <span id="valGrain">0.00</span></label>
+              <input id="grain" type="range" min="0" max="1" step="0.02" value="0" />
+            </div>
+            <div class="slider-row">
+              <label>Halation (Preview) <span id="valHalation">0.00</span></label>
+              <input id="halation" type="range" min="0" max="1" step="0.02" value="0" />
+            </div>
+            <div class="slider-row">
+              <label>Atmospheric Fog <span id="valFog">0.00</span></label>
+              <input id="fog" type="range" min="0" max="1" step="0.02" value="0" />
+            </div>
+            <div class="slider-row">
+              <label>Vignette <span id="valVignette">0.00</span></label>
+              <input id="vignette" type="range" min="0" max="1" step="0.02" value="0" />
+            </div>
+            <div class="slider-row">
+              <label>Highlight Roll-Off <span id="valRolloff">0.00</span></label>
+              <input id="filmRolloff" type="range" min="0" max="1" step="0.02" value="0" />
+            </div>
+            <div class="slider-row">
+              <label>Neutral White Anchor <span id="valNeutralAnchor">0.65</span></label>
+              <input id="neutralAnchor" type="range" min="0" max="1" step="0.01" value="0.65" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 04 COPYCAT (Optional Reference Still) -->
+        <div id="pane-ref" class="tab-pane">
+          <div class="panel-box">
+            <div class="box-head"><span>Reference Still Mode</span></div>
+            <label class="file-drop">
+              <div>
+                <div id="refName" class="file-title">Upload Reference Still</div>
+                <div class="file-sub">Optional: overrides AI Vibe</div>
+              </div>
+              <span class="file-cta">Browse</span>
+              <input id="refInput" type="file" accept="image/*" hidden />
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:0.75rem;color:#c8d0df;cursor:pointer;">
+              <input id="useVisionAi" type="checkbox" style="accent-color:var(--accent);" />
+              <span>MobileNetV3 Vision AI Assist</span>
+            </label>
+            <button id="clearRefBtn" class="btn-dark" type="button">Clear Reference (Use AI Vibe)</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-footer">
+        <input id="lutTitle" class="lut-name" type="text" value="OpenGrade_Look" />
+        <div class="btn-row">
+          <button id="exportBtn" class="btn-accent">Export .cube (33³)</button>
+          <button id="exportDctlBtn" class="btn-dark">Export .dctl</button>
+        </div>
+        <button id="exportVideoBtn" class="btn-dark" style="display:none;border-color:rgba(56,189,248,0.4);color:var(--accent);">Download Graded Video (.mp4)</button>
+        <button id="capcutBtn" class="btn-dark btn-resolve">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M5 7.5L17.5 16.5M17.5 7.5L5 16.5" stroke="#eef1f6" stroke-width="2.2" stroke-linecap="round"/>
+            <rect x="3.5" y="5.5" width="17" height="13" rx="2.5" stroke="#38bdf8" stroke-width="1.6"/>
+          </svg>
+          <span>Send directly to CapCut</span>
+        </button>
+        <button id="resolveBtn" class="btn-dark btn-resolve">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="7.2" r="4.2" fill="#ff5e57"/>
+            <circle cx="7.8" cy="14.8" r="4.2" fill="#34d399"/>
+            <circle cx="16.2" cy="14.8" r="4.2" fill="#38bdf8"/>
+          </svg>
+          <span>Send to DaVinci Resolve Studio</span>
+        </button>
+        <div id="statusLine" class="status-line">Ready • Local AI Engine</div>
+      </div>
+    </aside>
+
+    <section class="monitor-col">
+      <div class="meta-strip">
+        <span id="metaText">NO CLIP LOADED • 1080P MONITOR</span>
+        <div class="view-pills">
+          <button id="btnSplit" class="view-pill active">SPLIT</button>
+          <button id="btnFull" class="view-pill">FULL</button>
+          <button id="btnScopes" class="view-pill active">SCOPES</button>
+        </div>
+      </div>
+
+      <div class="viewport">
+        <div id="emptyMsg" class="empty-msg">
+          Drop your <strong>video or photo</strong> in <strong>01 VIBE</strong> and pick a mood—OpenGrade analyzes your clip and builds a personalized LUT.
+        </div>
+        <div id="stageWrap" class="stage">
+          <img id="beforeImg" alt="Before" />
+          <div id="afterLayer" class="after-layer" style="clip-path: inset(0 0 0 50%);">
+            <img id="afterImg" alt="After" />
+          </div>
+          <div id="wipeLine" class="wipe-line" style="left: 50%;"><div class="wipe-knob">‹›</div></div>
+          <div id="beforeTag" class="hud-tag left">BEFORE</div>
+          <div id="afterTag" class="hud-tag right">AFTER • EDITORIAL</div>
+          <div id="scopeBox" class="scope-box"><canvas id="scopeCanvas" width="196" height="84"></canvas></div>
+        </div>
+      </div>
+
+      <div class="timeline-bar">
+        <div class="tl-controls">
+          <button id="tlPrevBtn" class="tl-btn" title="Step Back">‹</button>
+          <button id="tlPlayBtn" class="tl-btn" title="Play / Pause">▶</button>
+          <button id="tlNextBtn" class="tl-btn" title="Step Forward">›</button>
+        </div>
+        <div id="tlTimecode" class="tl-tc">00:00.0 / 00:00.0</div>
+        <div id="tlStrip" class="tl-strip">
+          <div id="tlPlayhead" class="tl-playhead"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const els = {
+      srcInput: document.getElementById("srcInput"),
+      refInput: document.getElementById("refInput"),
+      srcName: document.getElementById("srcName"),
+      refName: document.getElementById("refName"),
+      clearRefBtn: document.getElementById("clearRefBtn"),
+      cameraProfile: document.getElementById("cameraProfile"),
+      aiProvider: document.getElementById("aiProvider"),
+      apiKeyInput: document.getElementById("apiKeyInput"),
+      vibeGrid: document.getElementById("vibeGrid"),
+      vibeNote: document.getElementById("vibeNote"),
+      lutTitle: document.getElementById("lutTitle"),
+      strength: document.getElementById("strength"),
+      skinProtect: document.getElementById("skinProtect"),
+      neutralAnchor: document.getElementById("neutralAnchor"),
+      useVisionAi: document.getElementById("useVisionAi"),
+      exposure: document.getElementById("exposure"),
+      contrast: document.getElementById("contrast"),
+      saturation: document.getElementById("saturation"),
+      warmth: document.getElementById("warmth"),
+      tint: document.getElementById("tint"),
+      filmRolloff: document.getElementById("filmRolloff"),
+      halation: document.getElementById("halation"),
+      grain: document.getElementById("grain"),
+      fog: document.getElementById("fog"),
+      vignette: document.getElementById("vignette"),
+      shifterChannel: document.getElementById("shifterChannel"),
+      shiftHue: document.getElementById("shiftHue"),
+      shiftSat: document.getElementById("shiftSat"),
+      resetShifter: document.getElementById("resetShifter"),
+      resetColor: document.getElementById("resetColor"),
+      beforeImg: document.getElementById("beforeImg"),
+      afterImg: document.getElementById("afterImg"),
+      afterLayer: document.getElementById("afterLayer"),
+      wipeLine: document.getElementById("wipeLine"),
+      stageWrap: document.getElementById("stageWrap"),
+      emptyMsg: document.getElementById("emptyMsg"),
+      beforeTag: document.getElementById("beforeTag"),
+      afterTag: document.getElementById("afterTag"),
+      metaText: document.getElementById("metaText"),
+      btnSplit: document.getElementById("btnSplit"),
+      btnFull: document.getElementById("btnFull"),
+      btnScopes: document.getElementById("btnScopes"),
+      scopeBox: document.getElementById("scopeBox"),
+      scopeCanvas: document.getElementById("scopeCanvas"),
+      tlPrevBtn: document.getElementById("tlPrevBtn"),
+      tlPlayBtn: document.getElementById("tlPlayBtn"),
+      tlNextBtn: document.getElementById("tlNextBtn"),
+      tlTimecode: document.getElementById("tlTimecode"),
+      tlStrip: document.getElementById("tlStrip"),
+      tlPlayhead: document.getElementById("tlPlayhead"),
+      exportBtn: document.getElementById("exportBtn"),
+      exportDctlBtn: document.getElementById("exportDctlBtn"),
+      exportVideoBtn: document.getElementById("exportVideoBtn"),
+      capcutBtn: document.getElementById("capcutBtn"),
+      resolveBtn: document.getElementById("resolveBtn"),
+      resolvePill: document.getElementById("resolvePill"),
+      statusLine: document.getElementById("statusLine"),
+    };
+
+    let activeVibe = "obscura";
+    let vibesMeta = {};
+    let cachedSourceFile = null;
+    let activeVideoSession = null; // { id, duration, currentTime }
+    let playingTimer = null;
+    let scrubbingTl = false;
+    let splitMode = true;
+    let showScopes = true;
+    let dragging = false;
+
+    const sliderLabels = [
+      ["strength", "valStrength"],
+      ["skinProtect", "valSkinProtect"],
+      ["neutralAnchor", "valNeutralAnchor"],
+      ["exposure", "valExposure"],
+      ["contrast", "valContrast"],
+      ["saturation", "valSaturation"],
+      ["warmth", "valWarmth"],
+      ["tint", "valTint"],
+      ["filmRolloff", "valRolloff"],
+      ["halation", "valHalation"],
+      ["grain", "valGrain"],
+      ["fog", "valFog"],
+      ["vignette", "valVignette"],
+    ];
+
+    const shifterState = {
+      red: [0, 1],
+      yellow: [0, 1],
+      green: [0, 1],
+      cyan: [0, 1],
+      blue: [0, 1],
+      magenta: [0, 1],
+    };
+
+    document.querySelectorAll(".nav-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".nav-tab").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".tab-pane").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`pane-${btn.dataset.tab}`).classList.add("active");
+      });
+    });
+
+    function setSplit(pct) {
+      els.afterLayer.style.clipPath = `inset(0 0 0 ${pct}%)`;
+      els.wipeLine.style.left = `${pct}%`;
+    }
+    els.btnSplit.addEventListener("click", () => {
+      splitMode = true;
+      els.btnSplit.classList.add("active");
+      els.btnFull.classList.remove("active");
+      els.wipeLine.style.display = "block";
+      els.beforeTag.style.display = "block";
+      setSplit(50);
+    });
+    els.btnFull.addEventListener("click", () => {
+      splitMode = false;
+      els.btnFull.classList.add("active");
+      els.btnSplit.classList.remove("active");
+      els.wipeLine.style.display = "none";
+      els.beforeTag.style.display = "none";
+      setSplit(0);
+    });
+    els.btnScopes.addEventListener("click", () => {
+      showScopes = !showScopes;
+      els.btnScopes.classList.toggle("active", showScopes);
+      els.scopeBox.style.display = showScopes ? "block" : "none";
+    });
+
+    function updateSplitFromMouse(clientX) {
+      if (!splitMode) return;
+      const rect = els.stageWrap.getBoundingClientRect();
+      if (!rect.width) return;
+      const pct = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+      setSplit(pct);
+    }
+    els.stageWrap.addEventListener("mousedown", (e) => { dragging = true; updateSplitFromMouse(e.clientX); });
+    window.addEventListener("mousemove", (e) => { if (dragging) updateSplitFromMouse(e.clientX); });
+    window.addEventListener("mouseup", () => { dragging = false; });
+
+    function drawRgbHistogram(imgEl) {
+      const ctx = els.scopeCanvas.getContext("2d");
+      const w = els.scopeCanvas.width;
+      const h = els.scopeCanvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const tmp = document.createElement("canvas");
+      tmp.width = 160; tmp.height = 90;
+      const tctx = tmp.getContext("2d");
+      tctx.drawImage(imgEl, 0, 0, 160, 90);
+      const data = tctx.getImageData(0, 0, 160, 90).data;
+
+      const bins = 64;
+      const rH = new Float32Array(bins), gH = new Float32Array(bins), bH = new Float32Array(bins);
+      for (let i = 0; i < data.length; i += 4) {
+        rH[data[i] >> 2]++;
+        gH[data[i + 1] >> 2]++;
+        bH[data[i + 2] >> 2]++;
+      }
+      const maxVal = Math.max(1, ...rH, ...gH, ...bH);
+
+      ctx.globalCompositeOperation = "lighter";
+      const channels = [
+        [rH, "rgba(255, 85, 85, 0.65)"],
+        [gH, "rgba(80, 220, 130, 0.65)"],
+        [bH, "rgba(56, 189, 248, 0.70)"],
+      ];
+      for (const [hist, color] of channels) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(0, h);
+        for (let x = 0; x < bins; x++) {
+          const px = (x / (bins - 1)) * w;
+          const py = h - (hist[x] / maxVal) * (h - 6);
+          ctx.lineTo(px, py);
+        }
+        ctx.lineTo(w, h);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation = "source-over";
+    }
+
+    async function init() {
+      const res = await fetch("/api/health");
+      const data = await res.json();
+      for (const [key, label] of Object.entries(data.profiles)) {
+        const opt = document.createElement("option");
+        opt.value = key;
+        opt.textContent = label;
+        els.cameraProfile.appendChild(opt);
+      }
+
+      vibesMeta = data.vibes || {};
+      for (const [key, meta] of Object.entries(vibesMeta)) {
+        const btn = document.createElement("button");
+        btn.className = "vibe-btn" + (key === activeVibe ? " active" : "");
+        btn.textContent = meta.label;
+        btn.addEventListener("click", () => {
+          activeVibe = key;
+          document.querySelectorAll(".vibe-btn").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          els.vibeNote.textContent = meta.desc;
+          els.fog.value = key === "obscura" ? "0.28" : "0.00";
+          document.getElementById("valFog").textContent = Number(els.fog.value).toFixed(2);
+          paintSliderTrack(els.fog);
+          updateTags();
+          schedulePreview();
+        });
+        els.vibeGrid.appendChild(btn);
+      }
+      els.vibeNote.textContent = vibesMeta[activeVibe]?.desc || "";
+
+      if (data.resolve.connected) {
+        els.resolvePill.textContent = `Resolve: ${data.resolve.project || "Connected"}`;
+        els.resolvePill.classList.add("ok");
+      }
+      updateTags();
+    }
+
+    function updateTags() {
+      const hasRef = Boolean(els.refInput.files[0]);
+      const prof = els.cameraProfile.options[els.cameraProfile.selectedIndex]?.textContent || els.cameraProfile.value;
+      els.beforeTag.textContent = `BEFORE • ${prof.split(" / ")[0].toUpperCase()}`;
+      els.afterTag.textContent = hasRef
+        ? "AFTER • COPYCAT REF"
+        : `AFTER • ${(vibesMeta[activeVibe]?.label || activeVibe).toUpperCase()}`;
+      const clipName = els.srcInput.files[0]?.name || "NO CLIP";
+      els.metaText.textContent = `CLIP: ${clipName.toUpperCase()} • ${prof.toUpperCase()} • 1080P`;
+    }
+
+    function isVideoFile(file) {
+      if (!file) return false;
+      if (file.type && file.type.startsWith("video/")) return true;
+      return /\.(mp4|mov|m4v|webm|avi|mkv)$/i.test(file.name || "");
+    }
+
+    function fmtSec(s) {
+      if (!isFinite(s) || s < 0) s = 0;
+      const m = Math.floor(s / 60);
+      const rem = (s % 60).toFixed(1).padStart(4, "0");
+      return `${String(m).padStart(2, "0")}:${rem}`;
+    }
+
+    async function seekTimeline(timeSec) {
+      if (!activeVideoSession) return;
+      const dur = activeVideoSession.duration || 0;
+      const clamped = Math.max(0, Math.min(timeSec, dur));
+      activeVideoSession.currentTime = clamped;
+      const pct = dur > 0 ? (clamped / dur) * 100 : 0;
+      els.tlPlayhead.style.left = `${pct}%`;
+      els.tlTimecode.textContent = `${fmtSec(clamped)} / ${fmtSec(dur)}`;
+
+      const res = await fetch(`/api/video/${activeVideoSession.id}/frame?t=${clamped.toFixed(3)}`);
+      if (!res.ok) return;
+      const blob = await res.blob();
+      cachedSourceFile = new File([blob], "frame.png", { type: "image/png" });
+      await runPreview();
+    }
+
+    function stopPlayback() {
+      if (playingTimer) { clearInterval(playingTimer); playingTimer = null; }
+      els.tlPlayBtn.textContent = "▶";
+    }
+
+    els.tlPlayBtn.addEventListener("click", () => {
+      if (!activeVideoSession || !(activeVideoSession.duration > 0)) return;
+      if (playingTimer) { stopPlayback(); return; }
+      els.tlPlayBtn.textContent = "⏸";
+      let t = activeVideoSession.currentTime || 0;
+      playingTimer = setInterval(async () => {
+        t += 0.5;
+        if (t >= activeVideoSession.duration) t = 0;
+        await seekTimeline(t);
+      }, 550);
+    });
+    els.tlPrevBtn.addEventListener("click", () => {
+      stopPlayback();
+      if (activeVideoSession) seekTimeline((activeVideoSession.currentTime || 0) - 0.5);
+    });
+    els.tlNextBtn.addEventListener("click", () => {
+      stopPlayback();
+      if (activeVideoSession) seekTimeline((activeVideoSession.currentTime || 0) + 0.5);
+    });
+
+    function scrubFromMouse(clientX) {
+      if (!activeVideoSession || !(activeVideoSession.duration > 0)) return;
+      const rect = els.tlStrip.getBoundingClientRect();
+      const pct = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      seekTimeline(pct * activeVideoSession.duration);
+    }
+    els.tlStrip.addEventListener("mousedown", (e) => { stopPlayback(); scrubbingTl = true; scrubFromMouse(e.clientX); });
+    window.addEventListener("mousemove", (e) => { if (scrubbingTl) scrubFromMouse(e.clientX); });
+    window.addEventListener("mouseup", () => { scrubbingTl = false; });
+
+    async function extractBrowserVideoFrame(file) {
+      return new Promise((resolve, reject) => {
+        const video = document.createElement("video");
+        video.muted = true; video.playsInline = true; video.preload = "auto";
+        const url = URL.createObjectURL(file);
+        video.src = url;
+        const cleanup = () => URL.revokeObjectURL(url);
+        video.onerror = () => { cleanup(); reject(new Error("Could not decode video in browser.")); };
+        video.oncanplay = () => {
+          const t = video.duration && isFinite(video.duration) ? Math.min(0.1, video.duration * 0.05) : 0;
+          video.currentTime = t;
+        };
+        video.onseeked = () => {
+          const w = video.videoWidth || 1280, h = video.videoHeight || 720;
+          const scale = Math.min(1, 1280 / Math.max(w, h));
+          const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+          const canvas = document.createElement("canvas");
+          canvas.width = cw; canvas.height = ch;
+          canvas.getContext("2d").drawImage(video, 0, 0, cw, ch);
+          canvas.toBlob((blob) => {
+            cleanup();
+            if (!blob) { reject(new Error("Frame capture failed.")); return; }
+            resolve(new File([blob], "frame.png", { type: "image/png" }));
+          }, "image/png");
+        };
+      });
+    }
+
+    async function loadVideoSource(file) {
+      stopPlayback();
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/video/load", { method: "POST", body: fd });
+      if (res.status === 501) {
+        // Windows / Linux fallback: extract frame in browser so LUT/CapCut export still works
+        activeVideoSession = null;
+        els.exportVideoBtn.style.display = "none";
+        cachedSourceFile = await extractBrowserVideoFrame(file);
+        els.tlTimecode.textContent = "BROWSER FRAME";
+        schedulePreview();
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Could not decode video.");
+
+      activeVideoSession = { id: data.video_id, duration: data.duration, currentTime: 0 };
+      els.exportVideoBtn.style.display = "block";
+      els.tlStrip.querySelectorAll("img").forEach((n) => n.remove());
+      for (const src of (data.thumbs || [])) {
+        const img = document.createElement("img");
+        img.src = src;
+        els.tlStrip.insertBefore(img, els.tlPlayhead);
+      }
+      await seekTimeline(0.05);
+    }
+
+    function buildFormData() {
+      const fd = new FormData();
+      const hasRef = Boolean(els.refInput.files[0]);
+      if (cachedSourceFile) fd.append("source", cachedSourceFile);
+      if (hasRef) fd.append("reference", els.refInput.files[0]);
+      fd.append("vibe", hasRef ? "none" : activeVibe);
+      fd.append("ai_provider", els.aiProvider.value);
+      fd.append("api_key", els.apiKeyInput.value || "");
+      fd.append("camera_profile", els.cameraProfile.value);
+      fd.append("strength", els.strength.value);
+      fd.append("skin_protect", els.skinProtect.value);
+      fd.append("neutral_anchor", els.neutralAnchor.value);
+      fd.append("use_vision_ai", els.useVisionAi.checked ? "true" : "false");
+      fd.append("exposure", els.exposure.value);
+      fd.append("contrast", els.contrast.value);
+      fd.append("saturation", els.saturation.value);
+      fd.append("warmth", els.warmth.value);
+      fd.append("tint", els.tint.value);
+      fd.append("film_rolloff", els.filmRolloff.value);
+      fd.append("halation", els.halation.value);
+      fd.append("grain", els.grain.value);
+      fd.append("fog", els.fog.value);
+      fd.append("vignette", els.vignette.value);
+      fd.append("shifter", JSON.stringify(shifterState));
+      fd.append("title", els.lutTitle.value || "OpenGrade_Look");
+      return fd;
+    }
+
+    let timer = null;
+    let previewAbort = null;
+    function schedulePreview() {
+      updateTags();
+      if (!cachedSourceFile) return;
+      clearTimeout(timer);
+      timer = setTimeout(runPreview, 90);
+    }
+
+    async function runPreview() {
+      if (!cachedSourceFile) return;
+      if (previewAbort) previewAbort.abort();
+      previewAbort = new AbortController();
+      els.statusLine.textContent = "Grading frame locally...";
+      try {
+        const res = await fetch("/api/preview", {
+          method: "POST",
+          body: buildFormData(),
+          signal: previewAbort.signal,
+        });
+        const data = await res.json();
+        if (!res.ok) { els.statusLine.textContent = data.detail || "Preview failed"; return; }
+        els.beforeImg.src = data.before;
+        els.afterImg.onload = () => drawRgbHistogram(els.afterImg);
+        els.afterImg.src = data.after;
+        els.emptyMsg.style.display = "none";
+        els.stageWrap.style.display = "block";
+        els.statusLine.textContent = data.ai_note || "Ready • Local AI Engine";
+      } catch (err) {
+        if (err.name !== "AbortError") els.statusLine.textContent = "Preview failed.";
+      }
+    }
+
+    els.srcInput.addEventListener("change", async () => {
+      const file = els.srcInput.files[0];
+      if (!file) { cachedSourceFile = null; activeVideoSession = null; els.srcName.textContent = "Choose video or image"; return; }
+      if (isVideoFile(file)) {
+        els.srcName.textContent = "Decoding video...";
+        els.statusLine.textContent = "Decoding with AVFoundation...";
+        try {
+          els.srcName.textContent = file.name;
+          await loadVideoSource(file);
+        } catch (err) {
+          cachedSourceFile = null;
+          activeVideoSession = null;
+          els.srcName.textContent = "Choose video or image";
+          els.statusLine.textContent = err.message;
+        }
+      } else {
+        stopPlayback();
+        activeVideoSession = null;
+        cachedSourceFile = file;
+        els.srcName.textContent = file.name;
+        els.tlStrip.querySelectorAll("img").forEach((n) => n.remove());
+        const thumb = document.createElement("img");
+        thumb.src = URL.createObjectURL(file);
+        els.tlStrip.insertBefore(thumb, els.tlPlayhead);
+        els.tlPlayhead.style.left = "0%";
+        els.tlTimecode.textContent = "STILL IMAGE";
+        schedulePreview();
+      }
+    });
+
+    els.refInput.addEventListener("change", () => {
+      els.refName.textContent = els.refInput.files[0]?.name || "Upload Reference Still";
+      schedulePreview();
+    });
+    els.clearRefBtn.addEventListener("click", () => {
+      els.refInput.value = "";
+      els.refName.textContent = "Upload Reference Still";
+      schedulePreview();
+    });
+    els.cameraProfile.addEventListener("change", schedulePreview);
+    els.useVisionAi.addEventListener("change", schedulePreview);
+
+    function syncProviderUi() {
+      const p = els.aiProvider.value;
+      els.apiKeyInput.style.display = p === "local" ? "none" : "block";
+      if (p !== "local") {
+        els.apiKeyInput.value = localStorage.getItem(`opengrade_key_${p}`) || "";
+      }
+    }
+    els.aiProvider.addEventListener("change", () => {
+      syncProviderUi();
+      if (els.aiProvider.value === "local" || els.apiKeyInput.value.trim()) schedulePreview();
+    });
+    els.apiKeyInput.addEventListener("change", () => {
+      const p = els.aiProvider.value;
+      if (p !== "local") localStorage.setItem(`opengrade_key_${p}`, els.apiKeyInput.value.trim());
+      if (els.apiKeyInput.value.trim()) schedulePreview();
+    });
+
+    function paintSliderTrack(input) {
+      const min = parseFloat(input.min || "0");
+      const max = parseFloat(input.max || "1");
+      const val = parseFloat(input.value || "0");
+      const pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
+      input.style.background = `linear-gradient(to right, var(--accent) 0%, var(--accent) ${pct}%, #2b3040 ${pct}%, #2b3040 100%)`;
+    }
+
+    for (const [inputId, labelId] of sliderLabels) {
+      paintSliderTrack(els[inputId]);
+      els[inputId].addEventListener("input", () => {
+        document.getElementById(labelId).textContent = Number(els[inputId].value).toFixed(2);
+        paintSliderTrack(els[inputId]);
+        schedulePreview();
+      });
+    }
+
+    function syncShifterSliders() {
+      const ch = els.shifterChannel.value;
+      const [h, s] = shifterState[ch] || [0, 1];
+      els.shiftHue.value = h;
+      els.shiftSat.value = s;
+      document.getElementById("valShiftHue").textContent = Number(h).toFixed(1);
+      document.getElementById("valShiftSat").textContent = Number(s).toFixed(2);
+      paintSliderTrack(els.shiftHue);
+      paintSliderTrack(els.shiftSat);
+    }
+    syncShifterSliders();
+    els.shifterChannel.addEventListener("change", syncShifterSliders);
+    els.shiftHue.addEventListener("input", () => {
+      const ch = els.shifterChannel.value;
+      shifterState[ch][0] = Number(els.shiftHue.value);
+      document.getElementById("valShiftHue").textContent = Number(els.shiftHue.value).toFixed(1);
+      paintSliderTrack(els.shiftHue);
+      schedulePreview();
+    });
+    els.shiftSat.addEventListener("input", () => {
+      const ch = els.shifterChannel.value;
+      shifterState[ch][1] = Number(els.shiftSat.value);
+      document.getElementById("valShiftSat").textContent = Number(els.shiftSat.value).toFixed(2);
+      paintSliderTrack(els.shiftSat);
+      schedulePreview();
+    });
+    els.resetShifter.addEventListener("click", () => {
+      for (const k of Object.keys(shifterState)) shifterState[k] = [0, 1];
+      syncShifterSliders();
+      schedulePreview();
+    });
+
+    els.resetColor.addEventListener("click", () => {
+      els.exposure.value = 0; els.contrast.value = 1; els.saturation.value = 1;
+      els.warmth.value = 0; els.tint.value = 0;
+      for (const [inputId, labelId] of sliderLabels) {
+        document.getElementById(labelId).textContent = Number(els[inputId].value).toFixed(2);
+        paintSliderTrack(els[inputId]);
+      }
+      schedulePreview();
+    });
+
+    async function downloadFile(endpoint, ext) {
+      els.statusLine.textContent = `Exporting .${ext}...`;
+      const res = await fetch(endpoint, { method: "POST", body: buildFormData() });
+      if (!res.ok) { els.statusLine.textContent = "Export failed."; return; }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${els.lutTitle.value || "opengrade_look"}.${ext}`;
+      a.click();
+      URL.revokeObjectURL(url);
+      els.statusLine.textContent = `Exported .${ext}`;
+    }
+
+    els.exportBtn.addEventListener("click", () => downloadFile("/api/export-lut", "cube"));
+    els.exportDctlBtn.addEventListener("click", () => downloadFile("/api/export-dctl", "dctl"));
+    els.exportVideoBtn.addEventListener("click", async () => {
+      if (!activeVideoSession) return;
+      els.exportVideoBtn.disabled = true;
+      els.statusLine.textContent = "Rendering graded .mp4 on GPU...";
+      try {
+        const res = await fetch(`/api/video/${activeVideoSession.id}/export`, {
+          method: "POST",
+          body: buildFormData(),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          els.statusLine.textContent = err.detail || "Video export failed.";
+          return;
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${els.lutTitle.value || "opengrade_graded"}.mp4`;
+        a.click();
+        URL.revokeObjectURL(url);
+        els.statusLine.textContent = "Exported graded .mp4 video.";
+      } finally {
+        els.exportVideoBtn.disabled = false;
+      }
+    });
+    els.capcutBtn.addEventListener("click", async () => {
+      els.statusLine.textContent = "Importing LUT directly into CapCut...";
+      const res = await fetch("/api/capcut/apply", { method: "POST", body: buildFormData() });
+      const data = await res.json();
+      els.statusLine.textContent = data.message;
+    });
+    els.resolveBtn.addEventListener("click", async () => {
+      els.statusLine.textContent = "Sending to DaVinci Resolve...";
+      const res = await fetch("/api/resolve/apply", { method: "POST", body: buildFormData() });
+      const data = await res.json();
+      els.statusLine.textContent = data.message;
+    });
+
+    init();
+  </script>
+</body>
+</html>
